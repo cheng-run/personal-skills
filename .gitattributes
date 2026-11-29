@@ -1,0 +1,3 @@
+# 全部文本文件统一 LF；Windows 检出时也不转 CRLF。
+# 理由：所有 skill 都是 Markdown，混入 CRLF 会让「改一行」在 diff 里显示成整文件变动。
+* text=auto eol=lf
