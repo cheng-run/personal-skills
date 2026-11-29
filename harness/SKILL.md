@@ -36,6 +36,37 @@ bash install.sh <目标项目根目录>
 uv add --dev ruff mypy pytest
 ```
 
+## 三道门，别混
+
+| 门 | 时机 | 谁管 | 拦不拦 |
+| --- | --- | --- | --- |
+| 提交门 | `git commit` 前 | `scripts/hooks/pre-commit` → `scripts/check.sh fast` | 拦 |
+| 收工门 | agent 每轮宣布完成时 | Claude Code 的 `Stop` 钩子 → `scripts/stop_gate.ps1` | 只提醒 |
+| 验收门 | 合 main 前 | 用户亲自跑真实流程 | 拦 |
+
+收工门补的是提交门管不到的那段：**改了一半就宣布做完**。判据一句话——本会话改过代码（`src/`/`tests/`/`scripts/` 段，或 git 仓库里的代码文件），但全程没出现过任何检查输出。每会话只报一次。
+
+它读的是本会话 transcript，不问模型「你跑过检查了吗」——那是无证据断言。
+
+### 装（每台机器一次，不是每项目一次）
+
+```powershell
+Copy-Item scripts\stop_gate.ps1 "$env:USERPROFILE\.claude\hooks\stop_gate.ps1"
+```
+
+再往 `~/.claude/settings.json` 的 `hooks.Stop` 里加一条：
+
+```json
+{ "type": "command", "command": "powershell",
+  "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+           "C:\\Users\\<你>\\.claude\\hooks\\stop_gate.ps1"], "timeout": 20 }
+```
+
+**编码有坑**：PS 5.1 把无 BOM 的 UTF-8 当 ANSI 读，中文注释会变成乱码并报
+`# : The term '<BOM>#' is not recognized`。文件必须是 **UTF-8 带单个 BOM + CRLF**。
+
+装完跑 `tests/test_stop_gate.ps1`（21 条用例）与 `tests/mutate_stop_gate.ps1`（6 条变异），两条都绿才算装上。
+
 ## 三条硬规则
 
 1. **代码根靠探测 + 配置，不假设 `src/`。** `src/` 只是众多 Python 布局之一：FlowGate 是 `app/ billing/ keys/ …` 七个平级包，智能文档问答助手是 `agent/ memory/ rag/ server/`，都没有 `src/`。写死 `src/` 会让这两类项目要么凭空多一个空目录，要么检查只扫空目录而「绿」。安装时探测结果写进 `.harness.conf`，可随时手改。
@@ -74,7 +105,11 @@ uv add --dev ruff mypy pytest
 改完本 skill 后跑：
 
 ```bash
-bash tests/test_install.sh
+bash tests/test_install.sh            # 13 条：安装与 check.sh 的守卫
+pwsh tests/test_stop_gate.ps1         # 21 条：收工门的行为
+pwsh tests/mutate_stop_gate.ps1       # 6 条：把守卫拆掉，用例必须翻红
 ```
 
-它检验的是「护栏会不会红」，不是「跑一遍看绿」——每条用例都扰动一个来源，断言结果变红。守卫改动后必须跑，绿了才算数。
+它们检验的是「护栏会不会红」，不是「跑一遍看绿」——每条用例都扰动一个来源，断言结果变红。守卫改动后必须跑，绿了才算数。
+
+收工门的变异验证尤其不能省：它的判据是「本会话有没有出现过 `[check]`」，最容易被读到的字面量骗过去（读一次 `check.sh` 源码就含有 `[check] ${MODE}: PASS`）。2026-11-29 开发时就因为没配对 `tool_use.id`，把「没跑过」判成「跑过了」。**先测再定**这个教训在本门上是原样复现的。
