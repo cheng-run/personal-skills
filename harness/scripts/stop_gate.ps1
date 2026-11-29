@@ -27,6 +27,12 @@
 #      memory/*.md、~/.claude 配置这些非代码改动自然被排除。
 #   ⑤ 每会话只报一次：Stop 每轮都会触发，不限次就每轮弹一遍；噪音的下场是
 #      被整个关掉，那还不如没有。
+#   ⑥ 「检查」不止 check.sh：2026-11-29 在 FlowGate 验收时发现，只认 check.sh
+#      会让一个用 `uv run pytest` 的项目**每会话必报**——它有完整的
+#      [tool.pytest.ini_options] 与 ruff 依赖，就是没有 check.sh。判据因此扩成
+#      两边任一成立：命令本身是检查命令，或输出带检查收尾行（N passed/N failed/
+#      All checks passed）。反向也要防：`uv add --dev pytest`、`pip install ruff`
+#      只是装工具，命令里含 pytest/ruff 但没跑，不能算检查过。
 #
 # 全程静默失败 exit 0：收工门是提醒，不能因为它自己出错而打断收工。
 $ErrorActionPreference = 'SilentlyContinue'
@@ -65,7 +71,17 @@ $cmdCount = 0
 $checkRan = $false
 
 # 纯展示命令：读/搜一个文件不会「跑」它。
-$displayCmd = '^\s*(cat|bat|less|more|head|tail|sed|awk|grep|rg|findstr|Get-Content|Select-String|type|open)\b'
+$displayCmd = '^\s*(cat|bat|less|more|head|tail|sed|awk|grep|rg|findstr|Get-Content|Select-String|type|open|echo|printf|Write-Output|Write-Host)\b'
+
+# 装工具 ≠ 跑检查。FlowGate 用 `uv add --dev pytest ruff` 装依赖，命令里同样
+# 出现 pytest/ruff 字样；2026-11-29 验收时靠这条排除掉它们，否则「装完就收工」
+# 会被判成「查过了」。
+$installCmd = '(?i)\b(uv\s+(add|pip\s+install|sync)|pip3?\s+install|pipx\s+install|npm\s+(i|install|add)|pnpm\s+(i|install|add)|yarn\s+add|cargo\s+add|go\s+get|poetry\s+add|conda\s+install)\b'
+
+# 检查命令清单。这是唯一需要随工具更迭维护的地方，刻意写成一处，
+# 加新工具只改这一行——不要散落到各个判据里。
+# 只匹配「真的在跑」：行首或 &&/; 之后，或跟在子命令位置（uv run pytest）。
+$checkCmd = '(?i)(?:^|[^\w.-])\s*(?:[\w./\\:-]*(?:uv|poetry|pdm|hatch)\s+run\s+)?(?:python[0-9.]*\s+-m\s+)?(?:pytest|py\.test|ruff|mypy|pyright|tox|nox|go\s+test|cargo\s+(?:test|check|clippy)|npm\s+(?:run\s+)?test|pnpm\s+(?:run\s+)?test|yarn\s+(?:run\s+)?test|make\s+(?:test|check|lint)|pre-commit\s+run|check\.sh|check\.ps1|check\.py)\b'
 
 foreach ($d in $records) {
     $msg = $d.message
@@ -88,7 +104,9 @@ foreach ($d in $records) {
                 $cmd = [string]$b.input.command
                 $cmdCount++
                 if ($id) { $calls[$id] = @{ name = $name; cmd = $cmd } }
-                if ($cmd -match 'check\.(sh|ps1|py)' -and $cmd -notmatch $displayCmd) { $checkRan = $true }
+                if ($cmd -notmatch $displayCmd -and $cmd -notmatch $installCmd -and $cmd -match $checkCmd) {
+                    $checkRan = $true
+                }
             }
         }
     }
@@ -100,6 +118,13 @@ if ($edits.Count -eq 0) { exit 0 }
 # 判据行由 check.sh 自己打印（`[check] ${MODE}: PASS`），出现即说明真的跑过，
 # 无论成败——本门只问「查没查过」，不问「查的结论」。
 if (-not $checkRan) {
+    # 输出侧的判据：检查工具自己打的收尾行。两处口径要能对上——
+    # pytest 的 `5 passed in 2.31s` / `3 failed, 2 passed`、pytest-asyncio 的
+    # `===== 5 passed =====`、ruff/mypy 的 `All checks passed!` / `Found N errors`、
+    # go test 的 `ok  \tpkg\t0.01s` / `FAIL\tpkg`、cargo 的 `test result: ok.`。
+    # 不用裸 `passed` 匹配：正文里讲「N passed」的散文太多，会误判。
+    $checkOut = '(?im)(?:^|\s)\d+ (?:passed|failed|error|errors)\b|^=+ .*\b\d+ (passed|failed)\b|All checks passed|Found \d+ error|^ok\s+\S+|^FAIL\s+\S+|test result: (ok|FAILED)'
+
     foreach ($d in $records) {
         $res = $d.toolUseResult
         if ($null -eq $res) { continue }
@@ -107,7 +132,10 @@ if (-not $checkRan) {
         $out = $null
         if ($res -is [string]) { $out = $res }
         elseif ($res.stdout) { $out = [string]$res.stdout }
-        if (-not $out -or -not $out.Contains('[check]')) { continue }
+        if (-not $out) { continue }
+
+        # 先看 [check] 判据行，再看各工具的收尾行
+        if (-not ($out.Contains('[check]') -or $out -match $checkOut)) { continue }
 
         $cmd = ''
         $msg = $d.message
@@ -120,7 +148,9 @@ if (-not $checkRan) {
                 }
             }
         }
-        if ($cmd -and $cmd -match $displayCmd) { continue }
+        # 展示类命令的输出不算（`grep passed run.log` 也会带 N passed）；
+        # 装工具的输出不算（pip 的收尾行里有 "Successfully installed" 之类）。
+        if ($cmd -and ($cmd -match $displayCmd -or $cmd -match $installCmd)) { continue }
         $checkRan = $true
         break
     }
@@ -182,10 +212,11 @@ $msg = @"
 [收工门] 本会话改过代码，但全程没有出现过任何检查输出。
 
   改动：$preview
-  已搜：$cmdCount 条命令，没有一条跑过 check.sh，也没有哪条命令的输出带 [check] 判据行。
+  已搜：$cmdCount 条命令，没有一条跑过检查（check.sh / pytest / ruff / mypy 等），
+        也没有哪条命令的输出带检查收尾行。
 
   这是提醒，不拦你。改动还没完就继续；已经完工就在收工前跑一次：
-      scripts/check.sh fast
+      scripts/check.sh fast        # 或本项目自己的检查命令（uv run pytest / ruff / mypy …）
   项目没有检查脚本时，如实说「本项目尚无守卫」比不提更好。
 "@.Trim()
 

@@ -1,4 +1,4 @@
-# Regression tests for stop_gate.ps1.  ASCII only on purpose:
+﻿# Regression tests for stop_gate.ps1.  ASCII only on purpose:
 # PS 5.1 reads UTF-8 files without BOM as ANSI, so non-ASCII would mojibake here.
 #
 # Each case builds a synthetic transcript, runs the real hook, and asserts
@@ -198,6 +198,61 @@ Check "13) nested .py inside repo, no check" $p $true
 $cfg = "C:\Users\XOS\.claude\settings.json"
 $p = NewTranscript "14-claude-cfg.jsonl" @((EditLine $cfg))
 Check "14) global settings.json edit" $p $false
+
+# ---- FlowGate-shaped cases (2026-11-29 acceptance) ----------------------
+# FlowGate has no check.sh at all: its mechanical check is `uv run pytest` plus
+# ruff, declared in pyproject.toml. Before the criteria were widened, EVERY
+# FlowGate session warned -- a gate that always fires is a gate people disable.
+
+# 14a: ran uv run pytest -> silent
+$p = NewTranscript "14a-pytest.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'uv run pytest -q' "......`n5 passed in 2.31s")
+)
+Check "14a) uv run pytest counts as a check" $p $false
+
+# 14b: pytest all red -> still silent (the gate asks "did you check", not "did it pass")
+$p = NewTranscript "14b-pytest-red.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'uv run pytest -q' "FAILED tests/test_auth_gate.py::test_x`n3 failed, 2 passed")
+)
+Check "14b) failing pytest still counts" $p $false
+
+# 14c: ruff -> silent
+$p = NewTranscript "14c-ruff.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'uv run ruff check app/' "All checks passed!")
+)
+Check "14c) ruff counts as a check" $p $false
+
+# 14d: mypy -> silent
+$p = NewTranscript "14d-mypy.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'uv run mypy app' "Success: no issues found in 3 source files")
+)
+Check "14d) mypy counts as a check" $p $false
+
+# 14e: REVERSE. Installing the tools is not running them -- `uv add --dev pytest`
+#      mentions pytest in the command but checked nothing.
+$p = NewTranscript "14e-install-only.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'uv add --dev pytest ruff' "Resolved 12 packages`nInstalled 12 packages")
+)
+Check "14e) installing pytest/ruff is not a check" $p $true
+
+# 14f: same, pip flavoured
+$p = NewTranscript "14f-pip-install.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'pip install pytest ruff' "Successfully installed pytest-8.3.0 ruff-0.9.0")
+)
+Check "14f) pip install is not a check" $p $true
+
+# 14g: prose alone is not a check -- an echo that merely contains "5 passed"
+$p = NewTranscript "14g-echo-prose.jsonl" @(
+    (EditLine $pyInRepo)
+    (ToolPair 'echo "上次 5 passed"' "上次 5 passed")
+)
+Check "14g) echo of prose is not a check" $p $true
 
 $r = Invoke-Raw (@{ transcript_path = (Join-Path $root "nope.jsonl"); cwd = $root } | ConvertTo-Json -Compress)
 if ($r.ExitCode -eq 0 -and [string]::IsNullOrWhiteSpace($r.Stdout)) { $pass++; "PASS  15) missing transcript file" }

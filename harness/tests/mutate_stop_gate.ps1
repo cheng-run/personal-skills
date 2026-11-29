@@ -1,4 +1,4 @@
-# 变异验证：把守卫逐个拆掉，确认回归用例真的会翻红。
+﻿# 变异验证：把守卫逐个拆掉，确认回归用例真的会翻红。
 #
 # 绿的前提不是「用例写对了」，而是「守卫坏了用例会叫」。一个永远绿的门
 # 和没有门一样——2026-11-29 本门开发中就踩过三次假绿（子 shell 里的 exit、
@@ -23,18 +23,24 @@ $mutations = @(
     @{ Name = "B) 代码判定失效：codeEdits 永远为空"
        From = 'if ($codeEdits.Count -eq 0) { exit 0 }'
        To   = 'exit 0' }
-    @{ Name = "C) 不配对输出：[check] 出现即算跑过"
-       From = '        if ($cmd -and $cmd -match $displayCmd) { continue }'
-       To   = '        $checkRan = $true; break' }
+    @{ Name = "C) 输出侧不配对：任意输出都算跑过"
+       From = 'if ($cmd -and ($cmd -match $displayCmd -or $cmd -match $installCmd)) { continue }'
+       To   = '# disabled' }
     @{ Name = "D) 展示命令不排除：读源码也算跑过"
-       From = "if (`$cmd -match 'check\.(sh|ps1|py)' -and `$cmd -notmatch `$displayCmd) { `$checkRan = `$true }"
-       To   = "if (`$cmd -match 'check\.(sh|ps1|py)') { `$checkRan = `$true }" }
+       From = 'if ($cmd -and ($cmd -match $displayCmd -or $cmd -match $installCmd)) { continue }'
+       To   = 'if ($cmd -and $cmd -match $installCmd) { continue }' }
     @{ Name = "E) 非代码文件也算改动：后缀判定失效"
        From = "if (`$p -notmatch '\.(py|ts|tsx|js|jsx|go|rs|java|kt|rb|php|cs|cpp|c|h|sh|ps1)`$') { return `$false }"
        To   = '# disabled' }
     @{ Name = "F) 每会话只报一次失效：标记不再生效"
        From = 'if (Test-Path -LiteralPath $marker) { exit 0 }'
        To   = '# disabled' }
+    @{ Name = "G) 只认 check.sh：pytest/ruff 等新判据失效"
+       From = "if (`$cmd -notmatch `$displayCmd -and `$cmd -notmatch `$installCmd -and `$cmd -match `$checkCmd) {"
+       To   = "if (`$cmd -match 'check\\.(sh|ps1|py)') {" }
+    @{ Name = "H) 装工具也算跑检查：installCmd 排除失效"
+       From = "if (`$cmd -notmatch `$displayCmd -and `$cmd -notmatch `$installCmd -and `$cmd -match `$checkCmd) {"
+       To   = "if (`$cmd -notmatch `$displayCmd -and `$cmd -match `$checkCmd) {" }
 )
 
 $bad = 0

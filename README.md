@@ -26,7 +26,7 @@ bash harness/install.sh <目标项目根目录>
 | 收工门 `scripts/stop_gate.ps1` | Claude Code 的 `Stop` 钩子，每轮宣布完成时 | 只提醒，每会话一次 |
 | 验收门 | 你亲自跑真实流程后才合 main | 拦 |
 
-收工门补的是提交门管不到的那段：**改了一半就宣布做完**。判据——本会话改过代码，但全程没出现过任何检查输出。它读本会话 transcript 而不是问模型「你跑过检查了吗」，因为那是无证据断言。
+收工门补的是提交门管不到的那段：**改了一半就宣布做完**。判据——本会话改过代码，但全程没出现过任何检查痕迹（`check.sh`、`pytest`、`ruff`、`mypy`、`go test` 等命令，或 `N passed` / `All checks passed` 这类收尾行）。装工具（`uv add --dev pytest`）不算跑检查，`cat check.sh` / `grep` 也不算。它读本会话 transcript 而不是问模型「你跑过检查了吗」，因为那是无证据断言。
 
 装法是每台机器一次（不是每项目一次）：把 `scripts/stop_gate.ps1` 拷进 `~/.claude/hooks/`，再在 `~/.claude/settings.json` 的 `hooks.Stop` 加一条 command。注意脚本必须是 **UTF-8 带单个 BOM + CRLF**，否则 PS 5.1 会把它读成乱码。
 
@@ -34,8 +34,9 @@ bash harness/install.sh <目标项目根目录>
 
 ```bash
 bash harness/tests/test_install.sh       # 13 条：安装与 check.sh
-pwsh harness/tests/test_stop_gate.ps1    # 21 条：收工门
-pwsh harness/tests/mutate_stop_gate.ps1  # 6 条变异：把守卫拆掉，用例必须翻红
+pwsh harness/tests/test_stop_gate.ps1    # 28 条：收工门
+pwsh harness/tests/mutate_stop_gate.ps1  # 8 条变异：把守卫拆掉，用例必须翻红
+pwsh harness/tests/check_syntax.ps1      # 解析 + 编码自检，改完 hook 先跑它
 ```
 
 ## evolve — 自进化五节提案

@@ -44,7 +44,18 @@ uv add --dev ruff mypy pytest
 | 收工门 | agent 每轮宣布完成时 | Claude Code 的 `Stop` 钩子 → `scripts/stop_gate.ps1` | 只提醒 |
 | 验收门 | 合 main 前 | 用户亲自跑真实流程 | 拦 |
 
-收工门补的是提交门管不到的那段：**改了一半就宣布做完**。判据一句话——本会话改过代码（`src/`/`tests/`/`scripts/` 段，或 git 仓库里的代码文件），但全程没出现过任何检查输出。每会话只报一次。
+收工门补的是提交门管不到的那段：**改了一半就宣布做完**。判据一句话——本会话改过代码（`src/`/`tests/`/`scripts/` 段，或 git 仓库里的代码文件），但全程没出现过任何检查痕迹。每会话只报一次。
+
+「检查痕迹」两边任一成立即可：
+
+| 面 | 判据 | 反例（**不算**跑过） |
+| --- | --- | --- |
+| 命令 | `check.sh` / `pytest` / `py.test` / `ruff` / `mypy` / `pyright` / `tox` / `nox` / `go test` / `cargo test\|check\|clippy` / `npm\|pnpm\|yarn test` / `make test\|check\|lint` / `pre-commit run` | `uv add --dev pytest`、`pip install ruff`（装工具不是跑） |
+| 输出 | `[check]` 判据行、`N passed` / `N failed`、`All checks passed`、`Found N errors`、`go test` 的 `ok <pkg>`、`test result: ok` | `cat scripts/check.sh`、`grep passed log`、`echo "... 5 passed ..."`（展示/回显不是跑） |
+
+为什么不只认 `check.sh`：FlowGate 这类项目有完整的 `[tool.pytest.ini_options]` 和 ruff 依赖，**根本没有 check.sh**。2026-11-29 验收时它每会话必报——一道永远响的门等于没有门。
+
+命令清单只在 `stop_gate.ps1` 的一行里维护（`$checkCmd`），加新工具只改那一处。
 
 它读的是本会话 transcript，不问模型「你跑过检查了吗」——那是无证据断言。
 
@@ -65,7 +76,9 @@ Copy-Item scripts\stop_gate.ps1 "$env:USERPROFILE\.claude\hooks\stop_gate.ps1"
 **编码有坑**：PS 5.1 把无 BOM 的 UTF-8 当 ANSI 读，中文注释会变成乱码并报
 `# : The term '<BOM>#' is not recognized`。文件必须是 **UTF-8 带单个 BOM + CRLF**。
 
-装完跑 `tests/test_stop_gate.ps1`（21 条用例）与 `tests/mutate_stop_gate.ps1`（6 条变异），两条都绿才算装上。
+装完跑 `tests/check_syntax.ps1`（解析与编码）、`tests/test_stop_gate.ps1`（28 条用例）、`tests/mutate_stop_gate.ps1`（8 条变异），三条都绿才算装上。
+
+**先跑 check_syntax**：PS 解析失败时钩子整条静默失效，而用例会一次全红给你无关的报错。2026-11-29 我把 `["']` 塞进单引号字符串，PS 在第二个 `'` 处截断，28 条全 ParserError —— 那次是真被这条自检拦住的。
 
 ## 三条硬规则
 
@@ -106,8 +119,9 @@ Copy-Item scripts\stop_gate.ps1 "$env:USERPROFILE\.claude\hooks\stop_gate.ps1"
 
 ```bash
 bash tests/test_install.sh            # 13 条：安装与 check.sh 的守卫
-pwsh tests/test_stop_gate.ps1         # 21 条：收工门的行为
-pwsh tests/mutate_stop_gate.ps1       # 6 条：把守卫拆掉，用例必须翻红
+pwsh tests/test_stop_gate.ps1         # 28 条：收工门的行为
+pwsh tests/mutate_stop_gate.ps1       # 8 条：把守卫拆掉，用例必须翻红
+pwsh tests/check_syntax.ps1           # 解析 + 编码自检（改完 hook 先跑它）
 ```
 
 它们检验的是「护栏会不会红」，不是「跑一遍看绿」——每条用例都扰动一个来源，断言结果变红。守卫改动后必须跑，绿了才算数。
