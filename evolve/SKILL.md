@@ -19,7 +19,7 @@ disable-model-invocation: true
 3. **外部知识库**（可选）：读 `INDEX.md`，重点看 status 字段与近期条目。位置按序取，**先到先得**：① 环境变量 `EVOLVE_BRAIN_DIR`；② skill 所在仓库根的 `.env`（格式 `EVOLVE_BRAIN_DIR=<路径>`，该文件应在 `.gitignore` 里）；③ 项目根 `AGENTS.md` 写明的位置。**知识库只收事实、不收规则**——规则走 ③④ 两条路。三处都没有就标注跳过、顺延下一源，不自行猜路径。
 4. **跨项目记忆**（③ 的跨项目证据）：`~/.claude/projects/*/memory/` 的全部索引行；只对 description 带形态信号的条目（"模式/同族/第 N 次/always/never"一类）读全文。**同一项目的分叉目录**（`worktree-*`、`-t45`、`-review` 这类副本）与同一项目的多次会话都**不是独立证据**。
 5. **retro 遗留候选**：抽样最近的 `~/.claude/projects/<slug>/*.jsonl`，捞出 retro 输出过、但用户当场没采纳的候选；与账本、现有文档对一遍，仍未处理的列进本期。抽不出就标注跳过。
-6. **账本**：`~/.claude/evolve/ledger.jsonl`，先读它——上期提了什么、用户判了什么，用来避免重复提案，也是 ⑤ 自查的输入。
+6. **账本**：本 skill 根目录的 `ledger.jsonl`（与 `SKILL.md` 同级），先读它——上期提了什么、用户判了什么，用来避免重复提案，也是 ⑤ 自查的输入。
 
 矿源不可用就标注跳过、顺延下一源；③ 的跨项目源缺了就报"证据不足"，不拿单项目凑。够用的标准：每节能得出"有提案"或"本期无"的如实结论。五节都空就报空，禁止为凑数编造。
 
@@ -84,11 +84,13 @@ disable-model-invocation: true
 
 ## 账本
 
-`~/.claude/evolve/ledger.jsonl`，一行一条：
+本 skill 根目录的 `ledger.jsonl`（与 `SKILL.md` 同级），一行一条：
 
 ```json
 {"date": "2026-11-27", "section": "④", "proposal": "一句话提案", "verdict": "approved|rejected|deferred", "target": "落盘文件路径"}
 ```
+
+**这个文件不进版本库**（已在仓库 .gitignore 里），它是运行数据不是 skill 代码。skill 从 Git 仓库分发，账本只在本地累积——所以别把它提交上去。
 
 只记「提出 + 判定」，不记执行结果——执行结果追踪成本高（要查规则有没有真改变行为），先看账本本身会不会被用起来。用不起来的账本比没有更糟。
 
@@ -96,13 +98,13 @@ disable-model-invocation: true
 
 ## 待办冒头
 
-本期若有该落未落的规则，写一行到 `~/.claude/evolve/pending.md`：
+本期若有该落未落的规则，写一行到本 skill 根目录的 `pending.md`（同样不进版本库）：
 
 ```
 - 2026-11-27：③ 全局升格 2 条待批、④ 项目落盘 5 条待落
 ```
 
-SessionStart hook 会读这个文件并前置到注入索引，下次开新会话第一眼就看见。**不自动跑 evolve**，只让待办自己冒头，跑不跑由用户判——这是"按需"的正确位置。
+SessionStart hook 会读这个文件并前置到注入索引，下次开新会话第一眼就看见。**不自动跑 evolve**，只让待办自己冒头，跑不跑由用户判——这是"按需"的正确位置。hook 读的是已安装位置（`~/.claude/skills/evolve/pending.md`），不是仓库副本。
 
 ## 获批后落地
 

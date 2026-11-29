@@ -5,6 +5,10 @@
 *.local.md
 config.local.*
 
+# skill 的运行数据：从 Git 分发，但账本/待办只在本机累积，不公开
+evolve/ledger.jsonl
+evolve/pending.md
+
 # 本地覆盖与临时产物不进库
 *.bak-*
 
