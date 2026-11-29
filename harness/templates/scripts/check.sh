@@ -9,7 +9,12 @@
 # 完整版还有 full / lint / types / coverage / mutate / clean 等档，是项目长到
 # 一定规模后按需加的；新项目一开始没有前端、变异表、契约，多出来的档跑的是
 # 同一批东西，加了只是让检查变慢。
-set -uo pipefail
+# -E 让 trap ERR 在函数/子 shell 里也生效；-e 让任何命令失败就退出。
+#
+# 两个都不能省：少了 -e，守卫返回 1 后脚本继续往下跑，最后照样打印 PASS——
+# 2026-11-29 实测，docstring 守卫抓到 f-string 但因为缺 -e 被判成 PASS。
+# 少了 -E，函数内部的失败逃过 trap。原项目用的是 set -Eeuo pipefail。
+set -Eeuo pipefail
 
 MODE="${1:-fast}"
 
@@ -63,16 +68,60 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
   fi
 fi
 
-# 没有 src/ 就直接失败，不静默跳过。
+# 代码根：从 .harness.conf 读，没有就当场探测。
 #
-# 为什么：docstring 守卫、lint、mypy 都以 src/ 为输入，src/ 不存在时三段全部
-# 跳过，check.sh fast 就成了永远绿色的空壳——一个永远绿的守卫比没有守卫更糟，
-# 它让人以为有保护。宁可红着让人来改，也不要安静地假绿。
-if [ ! -d src ]; then
-  echo "[check] ${MODE}: FAIL（没有 src/ 目录，守卫无输入）" >&2
-  echo "  先建 src/，或暂时卸掉 .git/hooks/pre-commit。" >&2
+# 为什么不能写死 src/：src-layout 只是众多 Python 布局之一。实测过的反例——
+# FlowGate 是 app/ billing/ keys/ providers/ ratelimit/ routing/ streaming/ 七个
+# 平级包；智能文档问答助手是 agent/ memory/ rag/ server/ 四个平级包；两者都没有
+# src/。写死 src/ 会让这两类项目要么凭空多一个空目录，要么检查只扫空目录而
+# 「绿」——那正是「比没有守卫更糟」的假绿。
+#
+# 探测顺序：
+#   1. .harness.conf 里的 CODE_ROOTS=（安装时写定，稳定口径）
+#   2. pyproject.toml 的 packages / where
+#   3. 顶层含 __init__.py 的目录 + 顶层散落的 .py
+# 探测不出就 FAIL，理由是「不知道查哪里」而不是「没有 src/」——前者可操作。
+CODE_ROOTS=()
+if [ -f .harness.conf ]; then
+  # shellcheck disable=SC1091
+  . ./.harness.conf
+fi
+
+if [ ${#CODE_ROOTS[@]} -eq 0 ]; then
+  probe_roots() {
+    local found=()
+    if [ -f pyproject.toml ] && grep -q '^\[tool\.' pyproject.toml; then
+      # setuptools/hatch 的 packages 或 src 布局声明
+      while IFS= read -r line; do
+        line=$(printf '%s' "$line" | tr -d ' ",' | sed 's/^.*=//' | xargs 2>/dev/null || true)
+        [ -n "$line" ] && [ -d "$line" ] && found+=("$line")
+      done < <(grep -E '^\s*(packages|where)\s*=' pyproject.toml 2>/dev/null || true)
+    fi
+    # 顶层包（含 __init__.py 的一级目录），排除常见非代码目录
+    for d in */; do
+      d="${d%/}"
+      case "$d" in
+        .*|node_modules|venv|.venv|build|dist|docs|tests|assets|data*) continue ;;
+      esac
+      [ -f "$d/__init__.py" ] && found+=("$d")
+    done
+    # 顶层散落的 .py（单文件项目）
+    local toplevel_py
+    toplevel_py=$(find . -maxdepth 1 -name '*.py' -not -name 'setup.py' 2>/dev/null | sed 's|^\./||' | tr '\n' ' ')
+    for f in $toplevel_py; do found+=("$f"); done
+    printf '%s\n' "${found[@]}" | awk 'NF' | sort -u
+  }
+  mapfile -t CODE_ROOTS < <(probe_roots)
+fi
+
+if [ ${#CODE_ROOTS[@]} -eq 0 ]; then
+  echo "[check] ${MODE}: FAIL（找不到可检查的代码根）" >&2
+  echo "  本项目的 .py 代码在哪？在仓库根建 .harness.conf 写：" >&2
+  echo "      CODE_ROOTS=(你的包目录 另一个包目录)" >&2
+  echo "  单文件项目写：CODE_ROOTS=(mains.py)" >&2
   exit 1
 fi
+echo "[check] 代码根: ${CODE_ROOTS[*]}"
 
 trap 'rc=$?; echo "[check] ${MODE}: FAIL（退出码 ${rc}）" >&2; exit "$rc"' ERR
 
@@ -80,11 +129,11 @@ case "$MODE" in
   fast)
     # 1) 结构守卫：docstring 不许写成 f-string。不依赖任何项目约定，通用。
     echo "[check] 结构守卫：文档字符串不许写成 f-string"
-    py scripts/check_docstring_shape.py src
+    py scripts/check_docstring_shape.py "${CODE_ROOTS[@]}"
 
     # 2) lint：只查改动的 .py。查全仓会让历史告警一次性刷屏，查不到「这次改坏了什么」。
     if py -m ruff --version >/dev/null 2>&1; then
-      files=$(changed_paths src tests scripts | grep -E '\.py$' || true)
+      files=$(changed_paths "${CODE_ROOTS[@]}" tests scripts | grep -E '\.py$' || true)
       if [ -n "$files" ]; then
         echo "[check] lint: ruff check（改动文件）"
         # shellcheck disable=SC2086 - 按行拆分是刻意的，路径不含空格是约定
@@ -96,9 +145,9 @@ case "$MODE" in
       echo "[check] lint: ruff 未安装，跳过（安装由你执行：uv add --dev ruff）"
     fi
 
-    # 3) 类型：只在 src/ 有改动时跑。全量 mypy 在项目变大后会是秒级门的瓶颈，
+    # 3) 类型：只在代码根有改动时跑。全量 mypy 在项目变大后会是秒级门的瓶颈，
     #    而只改文档时它不可能变红。
-    files=$(changed_paths src | grep -E '\.py$' || true)
+    files=$(changed_paths "${CODE_ROOTS[@]}" | grep -E '\.py$' || true)
     if [ -n "$files" ]; then
       if py -m mypy --version >/dev/null 2>&1; then
         echo "[check] types: mypy"
@@ -107,14 +156,18 @@ case "$MODE" in
         echo "[check] types: mypy 未安装，跳过（安装由你执行：uv add --dev mypy）"
       fi
     else
-      echo "[check] types: src/ 无改动，跳过"
+      echo "[check] types: 代码根无改动，跳过"
     fi
 
     # 4) 测试：FAST_TESTS 为空时明说「没有守卫」，不算通过。
     #    新项目一上来就没有专属守卫，这里必须可见，否则又是一处假绿。
+    #    项目不用 pytest 时直接说明，不假装跑过——pytest 未安装就报红会
+    #    拦住与本检查无关的提交。
     FAST_TESTS=()
     if [ ${#FAST_TESTS[@]} -eq 0 ]; then
       echo "[check] tests: 尚无结构守卫用例（FAST_TESTS 为空）——这是如实报告，不是通过"
+    elif ! py -c "import pytest" >/dev/null 2>&1; then
+      echo "[check] tests: pytest 未安装，跳过（安装由你执行：uv add --dev pytest）"
     else
       echo "[check] tests: ${#FAST_TESTS[@]} 个结构守卫文件"
       py -m pytest -q "${FAST_TESTS[@]}"

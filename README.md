@@ -14,7 +14,7 @@ bash harness/install.sh <目标项目根目录>
 
 幂等，已有文件不覆盖。装完需自装依赖：`uv add --dev ruff mypy pytest`。
 
-三条硬规则：没有 `src/` 直接 FAIL 而不是静默跳过；改动基线必须含与 `main` 的 merge-base；`FAST_TESTS` 为空时明说「尚无守卫」而非算通过。
+三条硬规则：代码根靠探测 + `.harness.conf` 配置，不假设 `src/`（探测不到就 FAIL 并提示怎么配）；改动基线必须含与 `main` 的 merge-base；`FAST_TESTS` 为空时明说「尚无守卫」而非算通过。
 
 不预装变异检验、前端档、契约 drift、多档位——它们绑定具体项目，抄过去就是空壳。项目达到升级条件（第二个提交者 / 开始部署 / 测试破百）时 `scripts/check_upgrade.sh` 会提醒，**由你手动决定升不升**。
 
