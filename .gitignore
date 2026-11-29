@@ -5,7 +5,8 @@
 *.local.md
 config.local.*
 
-# skill 的运行数据：从 Git 分发，但账本/待办只在本机累积，不公开
+# skill 的运行数据不进库；它也不该出现在仓库目录里（默认放 ~/.claude/evolve/）。
+# 保留这两条是防手滑：万一有人把账本放到 skill 旁边，别让它跟着提交上去。
 evolve/ledger.jsonl
 evolve/pending.md
 
