@@ -1,7 +1,12 @@
-# 本地覆盖与临时产物不进库
-*.bak-*
+# 本地配置与密钥（绝不上库）
+.env
+.env.*
+!.env.example
 *.local.md
 config.local.*
+
+# 本地覆盖与临时产物不进库
+*.bak-*
 
 # 系统文件
 .DS_Store

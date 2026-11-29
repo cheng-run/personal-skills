@@ -16,7 +16,7 @@ disable-model-invocation: true
 
 1. **auto memory**：当前项目 `~/.claude/projects/<slug>/memory/MEMORY.md` 索引，有信号的条目读全文。
 2. **项目文档**（③ 的主矿）：先读项目根 `AGENTS.md` 的产物落点表，按它找规范、术语、ADR 的实际位置。**③ 只从项目文档升格，不从记忆直接升格**——项目文档被守卫与复审咬过，记忆里的复现次数只是自述。
-3. **外部知识库**（可选）：若用户配置了全局知识库（环境变量 `EVOLVE_BRAIN_DIR`，或项目根 `AGENTS.md` 写明的位置），读其 `INDEX.md`，重点看 status 字段与近期条目。**知识库只收事实、不收规则**——规则走 ③④ 两条路。未配置就标注跳过、顺延下一源，不自行猜路径。
+3. **外部知识库**（可选）：读 `INDEX.md`，重点看 status 字段与近期条目。位置按序取，**先到先得**：① 环境变量 `EVOLVE_BRAIN_DIR`；② skill 所在仓库根的 `.env`（格式 `EVOLVE_BRAIN_DIR=<路径>`，该文件应在 `.gitignore` 里）；③ 项目根 `AGENTS.md` 写明的位置。**知识库只收事实、不收规则**——规则走 ③④ 两条路。三处都没有就标注跳过、顺延下一源，不自行猜路径。
 4. **跨项目记忆**（③ 的跨项目证据）：`~/.claude/projects/*/memory/` 的全部索引行；只对 description 带形态信号的条目（"模式/同族/第 N 次/always/never"一类）读全文。**同一项目的分叉目录**（`worktree-*`、`-t45`、`-review` 这类副本）与同一项目的多次会话都**不是独立证据**。
 5. **retro 遗留候选**：抽样最近的 `~/.claude/projects/<slug>/*.jsonl`，捞出 retro 输出过、但用户当场没采纳的候选；与账本、现有文档对一遍，仍未处理的列进本期。抽不出就标注跳过。
 6. **账本**：`~/.claude/evolve/ledger.jsonl`，先读它——上期提了什么、用户判了什么，用来避免重复提案，也是 ⑤ 自查的输入。
