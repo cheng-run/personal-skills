@@ -4,6 +4,22 @@
 
 安装方式：把本仓库加入 CC-Switch，由它同步到 `~/.claude/skills/` 与 `~/.codex/skills/`。**不要手工复制目录**——副本会与仓库分叉，之后就分不清哪份是真的。
 
+## harness — 最小工程护栏
+
+给新的 Python 项目装一道秒级的提交门。四件套：钩子挂载点、`check.sh`、docstring 结构守卫、两个通用夹具（禁真网络 / 隔离本机环境变量）。
+
+```bash
+bash harness/install.sh <目标项目根目录>
+```
+
+幂等，已有文件不覆盖。装完需自装依赖：`uv add --dev ruff mypy pytest`。
+
+三条硬规则：没有 `src/` 直接 FAIL 而不是静默跳过；改动基线必须含与 `main` 的 merge-base；`FAST_TESTS` 为空时明说「尚无守卫」而非算通过。
+
+不预装变异检验、前端档、契约 drift、多档位——它们绑定具体项目，抄过去就是空壳。项目达到升级条件（第二个提交者 / 开始部署 / 测试破百）时 `scripts/check_upgrade.sh` 会提醒，**由你手动决定升不升**。
+
+自带回归测试 `bash harness/tests/test_install.sh`，检验的是「护栏会不会红」而不是「跑一遍看绿」。
+
 ## evolve — 自进化五节提案
 
 手动触发的自省 skill（`disable-model-invocation: true`，只能由用户主动调用，不会被模型自动选中）。

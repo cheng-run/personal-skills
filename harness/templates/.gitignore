@@ -1,0 +1,25 @@
+# 本地配置与临时产物不进库
+.env
+.env.*
+!.env.example
+*.local.md
+config.local.*
+*.bak-*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
