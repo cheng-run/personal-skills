@@ -6,93 +6,64 @@ disable-model-invocation: true
 
 # /skill-router 技能选型地图
 
-AGENTS.md 的「skill 选型消歧」只列最高频的三组，这里是全量版：**同类意图、多个 skill 都够得着时，谁赢**。
+AGENTS.md 的「skill 选型消歧」只列最高频的三组，这里是稍全的版本。**只收「光看各 skill 自己的 description 判不出来」的组**——description 已写清的（视频按形态、调试按阶段、造 skill 按动作）不再重复，按 description 走即可。
 
-## 只管消歧，不管流程
+## 判据：主力 vs 辅助
 
-**本 skill 回答"同一活多个 skill 谁赢"。** 两类问题不在这里：
+判"该用哪个"前先分两问：
 
-- **谁调谁**（流程编排）：`implement` 驱动 `tdd` 写测试再跑 `code-review`、`grilling→to-spec→to-tickets` 这条主线——归 `/ask-matt`（它是流程地图）。
-- **怎么连**（组合关系）：一个 skill 把另两个当积木用，没有歧义，不需裁决。
+1. **它能独立做出你要的交付物吗？**
+   - **能** → 它是这一形态的**主力**。同一形态若有多个主力，才二选一。
+   - **不能，只补一个维度**（方向、主题、取数、品牌）→ **辅助**。辅助不是主力的替代品，是主力做的时候借它补的那一维；它自己交不出完整产物。
+2. 辅佐关系实测：这些 skill **互不引用、不会自动互调**——所以"辅助"指的是"你/主力在干活时借它"，不是它被谁写死在流程里。
 
-区分判据：**"我该用哪个"→ 查这里；"下一步做什么"→ 查 ask-matt。**
+**判据一句话**：主力选一个；辅助按需借用，不参与"谁赢"。
 
-## 消歧组
+## 三组真正会混的（名字或描述都像同一件事）
 
-### 调研（读什么决定用谁）
+### 调研
 
-| 意图 | 用 | 不用 |
-|---|---|---|
-| 读某个具体平台的内容：小红书/B站/Twitter/X/Reddit/YouTube 字幕/GitHub/V2EX/雪球行情/LinkedIn/Boss 职位/小宇宙 | `agent-reach` | `research`（它不直连平台，只是派后台 agent 查资料） |
-| 查一个开放问题，要落一份带引用的 md 进仓 | `research`（matt） | `agent-reach`（只读平台，不落研究笔记） |
-| 普通网页检索/读一篇网页 | 内置 WebSearch / WebFetch | 两者都可省去 |
+- 要一份**系统调研报告**（开放问题、落带引用的 md 进仓）→ 主力 `research`（派后台 agent 读一手资料）
+- 只要**某平台的一个数据点**（链接/帖子/字幕/行情/职位）→ 取数 `agent-reach`
+- **普通网页**检索/读一篇 → 内置 WebSearch / WebFetch
 
-取网页成本排序（同 AGENTS.md「🔎 调研」节，此处不重复其正文）：能本地查就本地 → `agent-reach` → `curl` → 最后才 WebFetch。
+→ 前两者不是二选一：`research` 的 sub-agent 可以拿 `agent-reach` 当取数器。混点在于"都像查资料"，按**交付物是报告还是数据点**分。
 
 ### 文档与 Office
 
-| 意图 | 用 |
-|---|---|
-| 生成/读取/改 docx、pptx、xlsx、pdf | `document-skills:*`（docx/pdf/pptx/xlsx） |
-| 要 Word 真实渲染、刷新 TOC、版面校验、截图核验 | `officecli`（`document-skills` 用 python-docx/openpyxl，走不了 Word 后端） |
-| 把一篇内容排成社交卡/公众号封面/Live Photo | `guizang-social-card-skill` |
+同一批交付物（docx/pptx/xlsx/pdf）有两条路径，按**要不要 Word 后端能力**选：
+
+- **常规生成 / 读取 / 结构编辑** → `document-skills:*`（python-docx/openpyxl 代码路线）
+- **要 Word 真实渲染、刷 TOC、OpenXML 校验、截图核验，或想用一条命令链读写改** → 主力 `officecli`（L1读→L2 DOM改→L3 raw XML，**它也能生成和编辑**，不是只能渲染）
+
+→ 混点在于"都像做文档"。判据不是"生成 vs 渲染"，是"**需要 Word 后端那几样能力吗**"：要 → officecli；纯批量生成 → document-skills。
 
 ### 视觉与前端
 
-| 意图 | 用 |
-|---|---|
-| 设计/重构整套 UI、落地页、仪表盘、设计系统 | `impeccable` |
-| 只要审美方向、排版判断（不落完整设计系统） | `frontend-design` |
-| 只套 Anthropic 品牌色与字体 | `brand-guidelines` |
-| 只套一套现成主题到产物（HTML/幻灯片/报告） | `theme-factory` |
-| 纯海报/艺术图/算法生成视觉 | `canvas-design` / `algorithmic-art` |
+- 做/改/审一个**前端界面**（网站/落地页/仪表盘/组件/设计系统）→ 主力 `impeccable`
+- 只要**审美方向 / 排版判断**（不落整套）→ 辅助 `frontend-design`
+- 只**套配色字体** → 辅助 `theme-factory`（现成主题）或 `brand-guidelines`（Anthropic 官方品牌）
+- 要**静态海报 / 艺术图**（.png/.pdf）→ 兄弟主力 `canvas-design` 或 `algorithmic-art`
 
-### 视频与图（形态先定，赢家就定）
+→ 混点在于四个名字都像"做设计"。判据：**只有 impeccable / canvas-design 能独立产出完整界面或静态图**；frontend-design/theme-factory/brand-guidelines 是借来补一维的辅助，不是它们的平级替代。
 
-| 交付物 | 用 |
-|---|---|
-| mp4 / 动效视频文件、字幕、剪辑 | `hyperframes:*`（渲染成视频） |
-| 交互式架构图/流程图/一页解释，可导出图/SVG/WebM | `archify` |
-| 静态图、社交卡、Plotly/d3/Recharts 图表 | `dataviz` / `canvas-design` |
-| 复刻一个已有视频 / 换成某风格做一集 | `reverse-any-video` / `style-sampling`（hyperframes 内） |
+## 其余各组（description 已够，按它走）
 
-### 写文档 / 造 skill / 造插件
+- **视频/图**：要 mp4 → `hyperframes:*`；交互式图/一页解释 → `archify`；静态图表 → `dataviz`。
+- **写文档/造 skill/造插件**：造技能并 eval → `skill-creator`（写时参考 `writing-for-agents`）；只改 SKILL.md/AGENTS.md → `writing-for-agents`；造插件 → `plugin-authoring`；找现成 skill → `find-skills`。
+- **记忆维护**：合并去重记忆 → `consolidate-memory`；产出配置/清理提案 → `evolve`。
+- **调试/测试/审查**：抗首轮/间歇/性能回归 → `diagnosing-bugs`；测试先行改行为 → `tdd`；审 diff/PR → `code-review`。三者由 `implement` 串起来（组合关系见 ask-matt）。
 
-| 意图 | 用 |
-|---|---|
-| 写/改给 agent 读的文档：SKILL.md、AGENTS.md、被指针引用的文档 | `writing-for-agents` |
-| 从零造一个新 skill 并做 eval | `skill-creator` |
-| 造/改一个改 Claude 界面或行为的插件（主题、panel、hook、slash command） | `plugin-authoring` |
-| 找一个可安装的现成 skill | `find-skills` |
+## 与 ask-matt 的分工
 
-### 记忆维护
-
-| 意图 | 用 |
-|---|---|
-| 合并去重记忆文件、修过时事实、清理索引 | `consolidate-memory` |
-| 扫记忆与项目文档、产出配置/清理/升格提案 | `evolve`（手动，`/evolve`） |
-
-### 调试 / 测试 / 审查（按阶段，不按技能名）
-
-| 阶段 | 用 |
-|---|---|
-| 抗首轮、间歇性 flake、性能回归——先建能红的反馈回路再修 | `diagnosing-bugs` |
-| 已定位、要测试先行地改一个行为 | `tdd` |
-| 审一段 diff / 一个 PR 是否达标 | `code-review` |
-
-> 注：这三者由 `implement` 串起来（组合关系，见 ask-matt），此处只说明"单用某个时选谁"。
+- **本 skill 回答"同一活多个 skill 谁赢"**（选型）。
+- **"谁调谁 / 下一步做什么 / phase boundary"** 归 `/ask-matt`（流程地图）。
+- 区分判据：**"我该用哪个" → 这里；"下一步做什么" → ask-matt。**
 
 ## 维护条款：新增 skill 走哪条路
 
-新增 skill 时按形态分三岔，别默认全塞插件：
-
-1. **成套、要多个 skill 组合才成流程**（如 matt 那套 tdd/to-spec/implement）→ **走插件**，按套管理。
-2. **单 skill** → **放 `D:\项目\Personal skills\` 仓（或 cc-switch 的 skills）**，靠软链给 coding agent 用。追求长期更新、插件市场没有的（`agent-reach`、`officecli`）→ 官方 skills 直装到 `~/.claude/skills/`；其余能自管的 → cc-switch 统一管理。
+1. **成套、要多个 skill 组合才成流程**（如 matt 的 tdd/to-spec/implement）→ **走插件**。
+2. **单 skill** → **放 `D:\项目\Personal skills\` 仓（或 cc-switch 的 skills）**，靠软链给 coding agent 用。插件市场没有、cc-switch 不兼容的（`agent-reach`、`officecli`）→ 官方 skills 直装到 `~/.claude/skills/`；其余能自管的 → cc-switch 统一管理。
 3. **官网独有、且 cc-switch/插件都不兼容** → 官方 skills 直装兜底。
 
-**维护动作**：新增/改名/删除任何 skill 后，回本文件补或删对应的消歧行。漏了不会报错，只会在下次碰撞时静默选错——这是这份地图唯一的失效方式，也是它必须被改的原因。
-
-## 相关
-
-- 流程与阶段决策（谁调谁、下一步做什么、phase boundary）：`/ask-matt`
-- 最高优先级的"动手前必查 skills"入口：`AGENTS.md`「⚡ 最高优先级规则」
+**维护动作**：新增/改名/删除 skill 后，回本文件补或删对应的行。漏了不会报错，只会在下次碰撞时静默选错——这是这份地图唯一的失效方式。
