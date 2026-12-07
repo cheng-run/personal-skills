@@ -1,12 +1,13 @@
 ---
 name: skill-router
-description: 技能选型全量地图。同一意图有多个 skill 都能接时，查这里定用哪个。用户手动调用。
-disable-model-invocation: true
+description: 技能选型地图。用户说「查/搜/调研/看这个链接/做个页面/做个视频/出个文档」等，同一意图有多个 skill 可接时，先读这里定用哪个。
 ---
 
-# /skill-router 技能选型地图
+# skill-router 技能选型地图
 
-AGENTS.md 的「skill 选型消歧」只列最高频的三组，这里是稍全的版本。**只收「光看各 skill 自己的 description 判不出来」的组**——description 已写清的（视频按形态、调试按阶段、造 skill 按动作）不再重复，按 description 走即可。
+（2026-12-07 改为模型可调：原先手动调用，描述不进上下文；中文触发词因为 skill 描述多为英文。本文件是路由规则的唯一真源，全局 `AGENTS.md` 只留一行指针。）
+
+**只收「光看各 skill 自己的 description 判不出来」的组**——description 已写清的（视频按形态、调试按阶段、造 skill 按动作）不再重复，按 description 走即可。
 
 ## 判据：主力 vs 辅助
 
@@ -25,9 +26,11 @@ AGENTS.md 的「skill 选型消歧」只列最高频的三组，这里是稍全�
 
 - 要一份**系统调研报告**（开放问题、落带引用的 md 进仓）→ 主力 `research`（派后台 agent 读一手资料）
 - 只要**某平台的一个数据点**（链接/帖子/字幕/行情/职位）→ 取数 `agent-reach`
-- **普通网页**检索/读一篇 → 内置 WebSearch / WebFetch
+- **普通网页**检索/读一篇 → `agent-reach web search` / `web read`；`WebFetch` 末位兜底（它多起一个小模型通读整页，贵）
 
-→ 前两者不是二选一：`research` 的 sub-agent 可以拿 `agent-reach` 当取数器。混点在于"都像查资料"，按**交付物是报告还是数据点**分。
+→ 前两者**并行、不是二选一**：`research` 出报告，同时 `agent-reach` 当取数器（`research` 自己的 SKILL.md 里没写这条接线，实测 grep 零命中，所以由本文件负责把两者接上）。混点在于"都像查资料"，按**交付物是报告还是数据点**分。
+
+→ 内置搜索工具已实测返回空并已被权限禁用（2026-12-07），不要再规划用它。
 
 ### 文档与 Office
 
