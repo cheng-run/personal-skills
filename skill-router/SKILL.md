@@ -12,8 +12,9 @@ description: 技能选型地图。用户用中文提任务请求（查/搜/调�
 1. **这个请求需不需要 skill？** 任务型请求基本都需要——纯闲聊、短确认（"好/同意/继续"）、已在 skill 流程内部时不判。
 2. **需要就去 `MAP.md` 查是哪个**（`MAP.md` 与本文同目录，82 个 skill 的中文映射表）。
 3. **自动的**：直接加载。**手动的**：调不动（`Skill` 工具会报 `disable-model-invocation`），在回复里点名建议 `/名称`，等用户敲。
+4. **多个 skill 并行时，全部列进首行**：`skill: research, agent-reach`，逗号分隔。
 
-**只跑 skill 的 CLI 命令不算加载 skill**——skill 带的是规则（错误码处理、不代登、不循环重试），命令里没有。
+**只跑 skill 的 CLI 命令不算加载 skill**——skill 带的是规则（错误码处理、不代登、不循环重试），命令里没有。用到 `agent-reach`/`officecli`/`playwright-cli` 的 CLI，就必须先加载对应 skill 并写进 `skill:` 行。（2026-12-07 实测：做调研时只加载了 `research`，却直接用 `agent-reach` 跑了十几次命令，它的错误码规则一条没读到。）
 
 ## 主力 vs 辅助
 
