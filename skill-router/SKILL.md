@@ -34,8 +34,10 @@ description: 技能选型地图。用户用中文提任务请求（查/搜/调�
 
 ## 维护条款：新增 skill 走哪条路
 
-1. **成套、要多个 skill 组合才成流程**（如 matt 的 tdd/to-spec/implement）→ **走插件**。
-2. **单 skill** → **放 `D:\项目\Personal skills\` 仓（或 cc-switch 的 skills）**，靠软链给 coding agent 用。插件市场没有、cc-switch 不兼容的（`agent-reach`、`officecli`）→ 官方 skills 直装到 `~/.claude/skills/`；其余能自管的 → cc-switch 统一管理。
-3. **官网独有、且 cc-switch/插件都不兼容** → 官方 skills 直装兜底。
+1. **成套 skill**（matt / pstack 这类多 skill 组合流程）→ 走 cc-switch 统一管理（2026-12-16 起不再走插件市场；`enabledPlugins` 为空）。
+2. **个人自建单 skill** → 放 `D:\项目\Personal skills\` 仓，改完推远端，由用户在 cc-switch 更新；不要手改 `~/.cc-switch/skills/` 副本。
+3. **cc-switch 不兼容的**（`agent-reach`、`officecli`）→ 官方直装到 `~/.claude/skills/` 兜底。
+
+**名称形态**：50 个 skill 全是平铺目录名——`skill:` 首行与建议命令写 `skill: implement-spec`、`/grill-me`，不带 `mattpocock-skills:` / `pstack:` 插件前缀。
 
 **维护动作**：新增/改名/删除 skill 后，回本文件补或删对应的行。漏了不会报错，只会在下次碰撞时静默选错——这是这份地图唯一的失效方式。

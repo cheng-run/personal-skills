@@ -5,6 +5,7 @@
 - `自动` → 你直接用 `Skill` 工具加载它。
 - `手动` → 你**调不动**（`disable-model-invocation: true` 会让 `Skill` 工具报错）。做法是在回复里点名建议 `/名称`，等用户自己敲。
 - 「可并行 / 可搭配」标的是**同时用**，不是二选一。
+- `skill:` 首行与 `/名称` 都写**平铺目录名**（如 `skill: implement-spec`），不带 `mattpocock-skills:` / `pstack:` 插件前缀——插件已卸载，50 个 skill 全部由 cc-switch 软链安装。
 
 （2026-12-15 重写：对应本机 50 个 skill——原有 9 个 + matt 27 个 + pstack 14 个；删除了已卸载 skill 的旧条目，pstack 按能力分散归域，不单列专区。）
 
