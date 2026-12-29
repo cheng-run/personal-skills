@@ -1,5 +1,5 @@
 interface:
-  display_name: "按票编排"
+  display_name: "orchestrate"
   short_description: "核对已有规格与工单依赖，按授权逐票协调、接收回报并恢复任务"
 policy:
   allow_implicit_invocation: false

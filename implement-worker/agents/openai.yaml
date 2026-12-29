@@ -1,5 +1,5 @@
 interface:
-  display_name: "受控单票实施"
+  display_name: "implement-worker"
   short_description: "仅供已核验的隔离派发工作者实施单票并向原协调者交回候选"
 policy:
   allow_implicit_invocation: true
