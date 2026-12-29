@@ -1,5 +1,5 @@
 interface:
   display_name: "orchestrate"
-  short_description: "核对已有规格与工单依赖，按授权逐票协调、接收回报并恢复任务"
+  short_description: "以 implement-spec 为原型，跨多 Agent 按依赖图编排并合入本地集成分支"
 policy:
   allow_implicit_invocation: false
