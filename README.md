@@ -87,5 +87,5 @@ pwsh harness/tests/check_syntax.ps1      # 解析 + 编码自检，改完 hook �
 核心特性：
 - 保留 `implement-spec` 原样，取消独立的 `implement-worker` 技能。
 - 票源定位顺序：用户参数 → `docs/agents/issue-tracker.md` → 自动探测 `.scratch/*/issues/*.md`（并兜底支持显式传入的目录或单文件清单）；本地未提交/被 gitignore 的票传主工作区绝对路径给子 worktree，读不到立刻报错停止。
-- 启动即跑（默认最多 3 个并发 implementer，文件/端口/数据冲突排串行），串行合入 integration branch，结束后异构 `code-review` 双轴审 + 单次修复，默认停在本地分支并清理已合入的临时 worktree。
+- 启动即跑（默认最多 3 个并发 implementer，文件/端口/数据冲突排串行），串行合入 integration branch，结束后异构双轴 `code-review` + 最多 2 轮锁定增量返工（零 Gemini、零 GPT implementer），默认停在本地分支并清理已合入的临时 worktree。
 - 只保留 5 条底线护栏：独立 worktree、单写入者、integration branch、统一 `code-review`、同判据连续 2 次修补失败停下。

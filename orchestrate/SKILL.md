@@ -13,9 +13,10 @@ You are the **orchestrator**: keep your own context sparse, pass **context point
 ## Guardrails
 
 - One **worktree** and one **writer** per active ticket.
+- **No Gemini/Antigravity** anywhere in orchestration; **no GPT/Codex** in any implementer, merger, or review-fix role.
 - Serialize every merge into the **integration branch**; never merge in parallel.
-- Stop patching after **2 consecutive repair failures on the same criterion**; report both outputs and redesign or ask the user.
-- Stop at the local **integration branch** (review fixed, checks green, merged temp worktrees cleaned, local tickets marked done). Remote actions (`git push`, PR create/edit, merge to `main`, close remote issues) require explicit user authorization.
+- Cap repairs at **2 consecutive failures on the same criterion** and review rework at **2 rounds**; then stop, preserve evidence, and escalate to the orchestrator/user.
+- Stop at the local **integration branch** (review blockers closed, checks green, merged temp worktrees cleaned, local tickets marked done). Remote actions (`git push`, PR create/edit, merge to `main`, close remote issues) require explicit user authorization.
 - Keep **exploration notes** outside the repo when needed so every worker can read them via absolute path.
 
 ## Steps
@@ -38,7 +39,7 @@ Build the **task graph** (tickets + blocking edges) and identify the initial **f
 
 ### 2. Check live multi-agent capabilities
 
-On **T3 Code**, call `orchestrator_capabilities` once per thread before the first `delegate_task`, and filter the default routing table (below) to enabled providers and models. User-specified provider/model/options always win.
+On **T3 Code**, call `orchestrator_capabilities` once per thread before the first `delegate_task`, and keep only enabled `claudeAgent` and `codex` entries (exclude `antigravity` / Gemini). Remember that `claudeAgent` slots are remapped by **CC-Switch** — track the actual mapped model behind each slot when reporting or checking reviewer diversity, rather than relying on the Claude slot name. User-specified provider/model/options always win.
 
 On **other hosts**, use the host's native background subagent primitive with the same workflow; if cross-provider delegation is unavailable, fall back to the inherited model and note it plainly.
 
@@ -77,30 +78,49 @@ As each implementer finishes:
 
 Keep a lightweight failure counter per ticket criterion. If the same criterion fails repair twice consecutively, pause that ticket, preserve evidence, and report both outputs for redesign/user decision.
 
-### 7. Final review, single fix pass, and closeout
+### 7. Final review, bounded rework loop, and closeout
 
 Once all tickets are merged into the integration branch:
 
-1. **Two-axis review** over `main..<integration_branch>`: prefer native `code-review`, or dispatch two parallel read-only reviewers (Standards + Spec) **favoring a provider different from the primary implementers**. Pass a reachable commit range or full diff. If a reviewer cannot invoke `code-review`, inline both axes (repo standards & spec/ticket acceptance criteria) and note it.
-2. **Single fix pass**: hand all actionable review findings to one fresh **implementer** (or fix tiny nits yourself), commit on the integration branch, and run full/affected verification.
+1. **Two-axis read-only review** over `main..<integration_branch>` (favoring models distinct from the primary implementers' **actual** mapped vendors):
+   - **Standards axis:** `claudeAgent` / `claude-fable-5-2` (or native `code-review` Standards pass).
+   - **Spec axis:** `codex` / `gpt-6.2-sol` (`gpt-6.3-astra` for high-risk contracts).
+   - Pass a reachable commit range or full diff. If a reviewer cannot invoke `code-review`, inline the axis criteria and note it.
+   - Require reviewers to classify every finding as:
+     - **`Blocker`** (gates closeout): unmet spec/acceptance criteria, behavioral or contract bug, missing/fake test, security/data risk, or explicit repo-standard violation.
+     - **`Advisory`** (logged only, never triggers rework): naming preferences, style tweaks, optional refactors.
+2. **Bounded rework loop (max 2 rounds, no GPT implementers)**:
+   - If there are **no `Blocker` findings**, go straight to step 3.
+   - Each rework dispatch sends a **self-contained packet**: absolute pointers to spec/tickets, every open `Blocker` (`file:line` + failure scenario), prior attempts (on round 2), and the rule that **false positives or spec conflicts may be disputed with evidence instead of blindly patched**.
+   - Require the fixer to **write a failing test reproducing each testable `Blocker` before applying the minimal fix** (for non-testable contract/architecture blockers, state the 3-line root cause first).
+   - **Round 1 fixer:** `claude-sonnet-5-6` (`high`), or `claude-opus-5-6` (`high`) for cross-module/contract blockers.
+   - **Round 2 fixer (model switch required):** if any `Blocker` survives round 1 re-review, switch models to break the loop — `sonnet → opus`, `opus → fable`.
+   - **Scoped re-review after each round:** dispatch fresh read-only reviewer(s) with the **prior `Blocker` list + fix diff + fixer objections**. Check only (a) whether each prior `Blocker` is closed with evidence, and (b) whether the **fix diff** introduced any new `Blocker`. Do not reopen untouched code for new style issues.
+   - If any `Blocker` remains after round 2, **stop automatic rework** and hand the branch + both rounds' evidence to the orchestrator/user to choose: (A) redesign/re-slice, (B) rule on the disputed finding/spec ambiguity, or (C) take over manually.
 3. **Closeout**:
-   - Mark completed local tickets (`.scratch/`).
-   - Clean up merged temporary implementer worktrees (`delegate_task` worktrees or merged task branches). Leave any worktree with unmerged work or unresolved failures intact and report it.
-   - Report concisely: integration branch & final SHA, per-ticket summary (model used, commit, status), review findings & fixes, verified vs unverified items, and any skipped/remote actions awaiting user authorization (`push`, PR, merge to `main`, closing remote issues).
+   - Run full/affected verification and mark completed local tickets (`.scratch/`).
+   - Clean up merged temporary implementer worktrees (`delegate_task` worktrees or merged task branches). Leave any worktree with unmerged work or unresolved blockers intact and report it.
+   - Report concisely: integration branch & final SHA, per-ticket summary (slot + actual CC-Switch model used, commit, status), review `Blocker` resolution & remaining `Advisory` items, rework rounds, verified vs unverified items, and any skipped/remote actions awaiting user authorization (`push`, PR, merge to `main`, closing remote issues).
 
 ## Default Role Routing
 
-Map roles to tiers using the live `orchestrator_capabilities` output — avoid hardcoding stale model IDs.
+Excluded: **`antigravity` / Gemini** (all roles) and **`codex` / GPT** (all implementer, merger, and review-fix roles).
 
-| Role | Tier | Typical Preference |
-| --- | --- | --- |
-| Orchestrator | Main session | Reads tickets, owns integration branch, dispatches, reports |
-| Exploration *(optional)* | Lightweight / fast | Low-cost tier (e.g. Antigravity free tier, Haiku, Luna) |
-| Implementer (small/mechanical) | Lightweight | Low-cost tier or mid-tier coding model |
-| Implementer (standard ticket) | Primary coding | Claude Sonnet (medium/high) or Codex mid-tier |
-| Implementer (complex/contract) | High reasoning | Claude Opus (high) or Codex high-tier |
-| Merger *(on conflict)* | Lightweight / primary | Lowest tier that resolves cleanly and runs tests |
-| Code review (Standards + Spec) | Cross-provider | Prefer a provider different from the primary implementers |
-| Review fix | Primary coding | One fresh implementer for all findings |
+Claude slots below reflect the **CC-Switch mapping snapshot (2026-12-29)** — always report the live mapping if it changes.
 
-Only pick providers and models currently enabled in `orchestrator_capabilities`. Respect free-tier/subscription boundaries; do not silently switch to disabled providers or unapproved CLIs.
+| Role | Target (`provider` / `model`) | Mapped Model (snapshot) | Effort |
+| --- | --- | --- | --- |
+| Orchestrator | Main session (`codex` or `claudeAgent`) | OpenAI / `meta/muse-ember-1.1` | `medium` |
+| Exploration *(optional)* | `claudeAgent` / `claude-haiku-5-5` | `xiaomi/mimo-v2.6-flash` | `low` |
+| Implementer (small/mechanical) | `claudeAgent` / `claude-haiku-5-5` | `xiaomi/mimo-v2.6-flash` | `low`–`medium` |
+| Implementer (standard ticket) | `claudeAgent` / `claude-sonnet-5-6` | `deepseek/deepseek-v4.1-flash` | `medium` / `high` |
+| Implementer (complex/contract) | `claudeAgent` / `claude-opus-5-6` | `meta/muse-ember-1.1` | `high` |
+| Implementer (hard fallback) | `claudeAgent` / `claude-fable-5-2` | `minimax/minimax-m4` | `high` |
+| Merger *(on conflict)* | `claudeAgent` / `claude-sonnet-5-6` | `deepseek/deepseek-v4.1-flash` | `medium` |
+| Review axis A (Standards) | `claudeAgent` / `claude-fable-5-2` | `minimax/minimax-m4` | `high` |
+| Review axis B (Spec) | `codex` / `gpt-6.2-sol` (`gpt-6.3-astra` high-risk) | OpenAI | `medium` |
+| Review fix — round 1 | `claudeAgent` / `claude-sonnet-5-6` (or `opus`) | `deepseek-v4.1-flash` / `muse-ember-1.1` | `high` |
+| Review fix — round 2 *(switch)* | `sonnet → opus`, `opus → fable` | `muse-ember-1.1` / `minimax-m4` | `high` |
+| Escalation after round 2 | Orchestrator (`codex` adjudicates/redesigns only) | OpenAI / user | — |
+
+Only pick providers and models currently enabled in `orchestrator_capabilities`. Respect subscription boundaries; do not silently switch to disabled providers or unapproved CLIs.
