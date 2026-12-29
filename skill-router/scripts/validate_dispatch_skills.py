@@ -47,7 +47,7 @@ def project(name, source, settings):
     description = fields.get("description")
     if fields.get("name") != name or not isinstance(description, str) or not description.strip():
         raise ValueError("unexpected name or missing description")
-    if fields.get("metadata") != {"version": "4.2.2"}:
+    if fields.get("metadata") != {"version": "4.2.3"}:
         raise ValueError("version mismatch")
     if name == "orchestrate":
         if fields.pop("disable-model-invocation", None) is not True:
